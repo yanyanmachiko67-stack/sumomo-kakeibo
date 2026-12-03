@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>すもも家計簿 Ver.10.57.8（楽天キャッシュ管理）</title>
+<title>すもも家計簿 Ver.10.57.10（店舗別支払い候補）</title>
 <style>
 :root{--pink:#e88ca8;--pink2:#f7dce5;--ink:#3d3438;--muted:#8b7d83;--bg:#fff8fa;--card:#fff;--line:#eadde2;--green:#79b89a;--blue:#8caed8}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Yu Gothic",sans-serif}
@@ -33,7 +33,7 @@ input[type="month"]::-webkit-datetime-edit,input[type="date"]::-webkit-datetime-
 </head>
 <body>
 <div class="app">
-  <div class="top"><div><div class="brand">🌷 すもも家計簿</div><div class="sub">Ver.10.57.8（楽天キャッシュ管理） · 給料日27日基準 · かわいく続ける家計簿</div></div></div>
+  <div class="top"><div><div class="brand">🌷 すもも家計簿</div><div class="sub">Ver.10.57.10（店舗別支払い候補） · 給料日27日基準 · かわいく続ける家計簿</div></div></div>
   <div class="card" style="margin:6px 0 12px;padding:12px"><div class="row" style="flex-wrap:wrap"><div><strong>🌷 家計簿モード</strong><div class="muted" style="font-size:12px">テストと本番の支出は別々に集計するよ</div></div><select id="accountMode" style="width:auto;min-width:150px" onchange="changeAccountMode(this.value)"><option value="test">🧪 テスト用</option><option value="live">💰 本番用</option></select></div><small id="modeHelp" class="muted"></small></div>
   <nav>
     <button class="tab active" data-page="home">ホーム</button>
@@ -179,7 +179,7 @@ input[type="month"]::-webkit-datetime-edit,input[type="date"]::-webkit-datetime-
     <div class="card" id="tsvImporter">
       <h2>📩 スマートレシート取り込み（テスト版）</h2>
       <p class="muted" style="font-size:13px">メールで届いた .tsv を「ファイルに保存」して選んでね。商品ごとに確認して、買い物1件ずつ登録できるよ。<strong>読み込むだけでは家計簿に登録されないよ。</strong></p>
-      <input type="file" id="smartTsv" accept=".tsv,text/tab-separated-values,text/plain" onchange="loadSmartTsv(this.files[0])" aria-label="スマートレシートTSVを選択">
+      <label>プラッセ・コープの画像／PDF（複数選択可）</label><input type="file" id="smartVisual" accept="image/*,.pdf,application/pdf" multiple><button class="btn secondary" id="smartVisualBtn" onclick="loadSmartVisual()">画像・PDFを読み取る</button><p class="muted">1ページにレシート1枚のPDFに対応。読み取り結果と支払方法を確認してから登録してね。</p><label>従来のTSV</label><input type="file" id="smartTsv" accept=".tsv,text/tab-separated-values,text/plain" onchange="loadSmartTsv(this.files[0])" aria-label="スマートレシートTSVを選択">
       <p id="tsvStatus" class="muted" aria-live="polite">TSVはこの端末内で読み取るよ。GitHubにはアップロードしないでね。</p>
       <div id="tsvReview" style="display:none">
         <div class="card" style="background:#fff8fa;border:1px solid #e8cbd5;margin:14px 0;padding:14px">
@@ -190,13 +190,13 @@ input[type="month"]::-webkit-datetime-edit,input[type="date"]::-webkit-datetime-
             <button type="button" class="btn secondary" onclick="clearSmartBatchSelection()">選択解除</button>
           </div>
           <div id="tsvBatchList" class="list"></div>
-          <div style="margin-top:12px"><label>支払い方法の初期設定（各買い物で変更できるよ）</label><select id="tsvBatchPayment" onchange="setSmartBatchDefaultPayment(this.value)"></select></div>
+          <div style="margin-top:12px"><label>支払い方法の一括変更（通常は店舗別・読取優先）</label><select id="tsvBatchPayment" onchange="setSmartBatchDefaultPayment(this.value)"></select></div>
           <p class="muted" style="font-size:12px">普段のカードを初期設定にして、現金で払った日だけ各行で変更してね。</p>
           <p id="tsvBatchTotal" style="font-weight:700;margin:12px 0" aria-live="polite"></p>
           <button class="btn" id="tsvBatchButton" onclick="registerSmartBatch()">🩷 チェックした買い物をまとめて登録</button>
         </div>
         <div class="formgrid"><div><label>取り込む買い物を選ぶ</label><select id="tsvSelect" onchange="showTsvPurchase()"></select></div>
-        <div><label>支払い方法（選択中の買い物）</label><select id="tsvPayment" onchange="setSmartPurchasePayment(Number(document.getElementById('tsvSelect').value),this.value);renderSmartBatch()"></select></div></div>
+        <div><label>支払い方法（選択中の買い物・必ず確認してね）</label><select id="tsvPayment" onchange="setSmartPurchasePayment(Number(document.getElementById('tsvSelect').value),this.value);renderSmartBatch()"></select></div></div>
         <div id="tsvPurchaseInfo" style="margin:12px 0"></div>
         <div id="tsvLines" class="list"></div>
         <p class="muted" style="font-size:12px;margin-top:12px">商品ごとの税額・値引きはTSVにない場合があるため、税込支払額との差額をカテゴリごとに比例配分するよ。登録前に確認してね。</p>
@@ -1965,7 +1965,7 @@ function parseTsvRows(text){
  return lines.map(line=>{let a=[],cur='',quoted=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(quoted&&line[i+1]==='"'){cur+='"';i++}else quoted=!quoted}else if(c==='\t'&&!quoted){a.push(cur);cur=''}else cur+=c}a.push(cur);return a});
 }
 function smartHash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
-function purchaseKey(p){return 'smartreceipt:'+smartHash([p.date,p.store,p.total,...p.lines.map(x=>x.name+'|'+x.unit+'|'+x.qty)].join('~'))}
+function purchaseKey(p){if(p.receiptId)return 'smartvisual:'+smartHash(p.receiptId);return 'smartreceipt:'+smartHash([p.date,p.store,p.total,...p.lines.map(x=>x.name+'|'+x.unit+'|'+x.qty)].join('~'))}
 async function loadSmartTsv(file){
  if(!file)return;
  try{
@@ -1988,15 +1988,73 @@ async function loadSmartTsv(file){
   }
   smartPurchases=groups.filter(p=>p.lines.length&&p.total>0);
   if(!smartPurchases.length)throw Error('商品と支払総額がそろった買い物が見つからなかったよ');
+  showSmartImported();
+ }catch(e){document.getElementById('tsvReview').style.display='none';tsvStatus('読み込みできなかったよ：'+e.message)}
+}
+function smartDetectedPayment(raw){
+ const rows=String(raw||'').normalize('NFKC').split(/\r?\n/).map(x=>x.trim());
+ const matches=new Set();
+ for(const row of rows){
+  if(!/[0-9]/.test(row))continue;
+  if(/^楽天\s*ペイ\s*[¥￥\d]/.test(row))matches.add('楽天ペイ');
+  if(/^(?:現金|現金払い|現金支払)\s*[¥￥\d]/.test(row))matches.add('現金');
+  if(/^(?:楽天カード|楽天クレジット)\s*[¥￥\d]/.test(row))matches.add('楽天カード');
+  if(/^(?:Olive\s*デビット|三井住友\s*デビット|デビット(?:カード)?)\s*[¥￥\d]/i.test(row))matches.add('Oliveデビット');
+ }
+ return matches.size===1?[...matches][0]:'';
+}
+function smartStorePayment(store){const t=String(store||'').normalize('NFKC');return /プ\s*ラ\s*ッ\s*セ/.test(t)?'楽天ペイ':/コ\s*[ー一-]\s*プ|COOP/i.test(t)?'Oliveデビット':'';}
+function smartInitialPayment(p){const names=data.paymentMethods.map(m=>m.name);return [p.payment,smartStorePayment(p.store),'Oliveデビット',names[0]].find(n=>n&&names.includes(n))||'';}
+function showSmartImported(){
   document.getElementById('tsvReview').style.display='block';
   const sel=document.getElementById('tsvSelect');sel.innerHTML=smartPurchases.map((p,i)=>`<option value="${i}">${esc(p.date)} ${esc(p.store)} ${yen(p.total)}${modeExpenses().some(e=>e.sourceKey===purchaseKey(p))?'（登録済み）':''}</option>`).join('');
   const pay=document.getElementById('tsvPayment');pay.innerHTML=data.paymentMethods.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('');
-  const batchPay=document.getElementById('tsvBatchPayment');batchPay.innerHTML=pay.innerHTML;
+  const batchPay=document.getElementById('tsvBatchPayment');batchPay.innerHTML='<option value="">店舗別の候補（読取優先）</option>'+pay.innerHTML;
   const preferred=data.paymentMethods.find(x=>x.name==='Oliveデビット')?.name||data.paymentMethods[0]?.name||'';
-  batchPay.value=preferred;
-  smartBatchPayments=smartPurchases.map(()=>preferred);
+  batchPay.value='';
+  smartBatchPayments=smartPurchases.map(smartInitialPayment);
   tsvStatus(`${smartPurchases.length}件の買い物を読み込めたよ！未登録の買い物をチェックしてまとめて登録できるよ。チェックした買い物の詳細へ自動で移動するよ。`);showTsvPurchase();renderSmartBatch();
- }catch(e){document.getElementById('tsvReview').style.display='none';tsvStatus('読み込みできなかったよ：'+e.message)}
+}
+
+function parseSmartVisual(raw){
+ const t=raw.normalize('NFKC'), rows=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const d=t.match(/(20\d{2})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})/);
+ const store=/プ\s*ラ\s*ッ\s*セ/.test(t)?(/向田/.test(t)?'プラッセ食品館向田店':'プラッセ'):/コ\s*[ー一-]\s*プ|COOP/i.test(t)?'コープ':'';
+ const money=x=>Number(x.replace(/[,\s]/g,''));
+ const totalRow=rows.find(x=>/^合\s*計\s*[:：]?\s*[¥￥\\]?\s*[\d,]+\s*円?$/.test(x));
+ const total=totalRow?money(totalRow.match(/[\d,]+(?=\s*円?$)/)[0]):0;
+ if(!d||!store||!total)throw Error('店名・日付・合計が確認できないレシートがあります');
+ const date=d[1]+'-'+d[2].padStart(2,'0')+'-'+d[3].padStart(2,'0');
+ const lines=[];let pending='';
+ for(const row of rows){
+  if(/^小\s*計|^合\s*計/.test(row))break;
+  const q=row.match(/^(\d+)\s*[コ個点]\s*[×xX]\s*単?\s*[¥￥]?\s*([\d,]+)\s+[¥￥]?\s*([\d,]+)$/);
+  if(q&&pending){if(money(q[2])*Number(q[1])!==money(q[3]))throw Error('数量と金額が一致しません');lines.push({name:pending,unit:money(q[2]),qty:Number(q[1]),category:guessedCategory(pending)});pending='';continue;}
+  const code=row.match(/^\d{5,8}\s*\*?\s*(.+)$/);if(!code&&store.startsWith('プラッセ'))continue;
+  const item=code?code[1]:row;
+  const m=item.match(/^(.+?)\s+[¥￥]?\s*([\d,]+)\s*円?$/);
+  if(m&&!/登録番号|電話|レジ|責No|税|値引|ポイント|日付|時刻|店No|レシート|領収|合計|小計/.test(m[1])){const name=m[1].trim();lines.push({name,unit:money(m[2]),qty:1,category:guessedCategory(name)});pending='';}else if(code)pending=item;
+ }
+ const sub=rows.find(x=>/^小\s*計\s*[¥￥]?\s*[\d,]+\s*円?$/.test(x));
+ const sum=lines.reduce((a,l)=>a+l.unit*l.qty,0);
+ if(!lines.length||!sub||sum!==money(sub.match(/[\d,]+(?=\s*円?$)/)[0]))throw Error('商品合計と小計が一致しないため登録を止めました');
+ const no=t.match(/レシート\s*No\.?\s*(\d+)/i), time=t.match(/(\d{1,2}):\s*(\d{2})/), branch=t.match(/店\s*No\.?\s*(\d+)/i);
+ return {date,store,total,lines,payment:smartDetectedPayment(t),receiptId:no&&time&&branch?[store,date,time[1],time[2],branch[1],no[1],total].join('|'):''};
+}
+async function loadSmartVisual(){
+ const files=[...document.getElementById('smartVisual').files];if(!files.length)return;
+ const btn=document.getElementById('smartVisualBtn');btn.disabled=true;let worker;const found=[],errors=[];
+ document.getElementById('tsvReview').style.display='none';
+ try{await loadOCRLibrary();worker=await Tesseract.createWorker('jpn+eng',1);
+ for(const file of files){try{
+ if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){
+ const lib=await rakutenPdfLibrary(),pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+ try{for(let i=1;i<=pdf.numPages;i++){try{tsvStatus(`${file.name} ${i}/${pdf.numPages}ページ 読み取り中`);const page=await pdf.getPage(i),vp=page.getViewport({scale:2.5}),canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);await page.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise;found.push(parseSmartVisual((await worker.recognize(canvas)).data.text));canvas.width=canvas.height=0;}catch(e){errors.push(`${file.name} ${i}ページ: ${e.message}`)}}}finally{await pdf.destroy()}
+ }else{tsvStatus(file.name+' 読み取り中');found.push(parseSmartVisual((await worker.recognize(file)).data.text));}
+ }catch(e){errors.push(file.name+': '+e.message)}}
+ smartPurchases=found.filter((p,i)=>found.findIndex(q=>purchaseKey(q)===purchaseKey(p))===i);
+ if(smartPurchases.length)showSmartImported();tsvStatus(`${smartPurchases.length}件読み取り。支払方法・商品を確認してね。`+(errors.length?' 未読取: '+errors.join(' / '):''));
+ }catch(e){tsvStatus('読み取り失敗: '+e.message)}finally{if(worker)await worker.terminate();btn.disabled=false;}
 }
 function selectedSmartPurchase(){return smartPurchases[Number(document.getElementById('tsvSelect').value)]}
 function smartBreakdown(p){
@@ -2017,19 +2075,20 @@ function registerTsvPurchase(){
  const sourceKey=purchaseKey(p);
  if(modeExpenses().some(e=>e.sourceKey===sourceKey)){alert('この買い物はすでに登録されているよ。二重登録はできないよ！');return}
  const splits=smartBreakdown(p);
- if(!confirmPotentialDuplicate(p.date,p.store,p.total))return;
+ if(modeExpenses().some(e=>e.date===p.date&&Number(e.amount)===p.total)&&!confirm("同じ日付・金額の支出があるよ。別の買い物として登録する？"))return;
  if(!splits.length||splits.reduce((s,x)=>s+x.amount,0)!==p.total){alert('カテゴリの金額を確認してね');return}
  if(!confirm(`${p.date} ${p.store}\n${yen(p.total)} を家計簿に登録する？\n\n${splits.map(x=>x.category+' '+yen(x.amount)).join('\n')}`))return;
+ p.cashDetail=(smartBatchPayments[smartPurchases.indexOf(p)]==='楽天ペイ'&&confirm('楽天ペイの支払いは全額楽天キャッシュ？（ポイント併用・その他はキャンセル）'))?'楽天キャッシュ':'';
  for(const line of p.lines)receiptLearnCategory(line.name,line.category);
- data.expenses.push({accountMode:currentMode(),id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:p.date,store:p.store,amount:p.total,category:splits[0].category,splits,payment:document.getElementById('tsvPayment').value,paymentDetail:'',note:'スマートレシートTSVから取り込み（税・値引き按分）',sourceKey});
+ data.expenses.push({accountMode:currentMode(),id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:p.date,store:p.store,amount:p.total,category:splits[0].category,splits,payment:document.getElementById('tsvPayment').value,paymentDetail:p.cashDetail||'',note:'スマートレシートから取り込み（税・値引き按分）',sourceKey});
  persist();invImportLines(p.lines,sourceKey);showTsvPurchase();renderSmartBatch();tsvStatus('登録できたよ！別の買い物も選んで確認できるよ 🩷');
 }
 
 
 function smartAlreadyRegistered(p){return modeExpenses().some(e=>e.sourceKey===purchaseKey(p))}
 function setSmartBatchDefaultPayment(payment){
- smartBatchPayments=smartPurchases.map(()=>payment);
- renderSmartBatch();
+ smartBatchPayments=smartPurchases.map(p=>payment||smartInitialPayment(p));
+ showTsvPurchase();renderSmartBatch();
 }
 function setSmartPurchasePayment(i,payment){
  smartBatchPayments[i]=payment;
@@ -2086,18 +2145,19 @@ function registerSmartBatch(){
  if(chosen.some(p=>!smartBreakdown(p).length||smartBreakdown(p).reduce((a,x)=>a+x.amount,0)!==p.total)){
   alert('カテゴリ金額が合わない買い物があるよ。1件ずつ確認してね');return;
  }
- const suspicious=chosen.filter(p=>similarExpenses(p.date,p.store,p.total).length);if(suspicious.length&&!confirm(`⚠️ ${suspicious.length}件は日付・店名・金額が登録済みの支出と一致するよ。続ける？`))return;
+ const suspicious=chosen.filter(p=>modeExpenses().some(e=>e.date===p.date&&Number(e.amount)===p.total));if(suspicious.length&&!confirm(`⚠️ ${suspicious.length}件は日付・金額が登録済みの支出と一致するよ。続ける？`))return;
  const amount=chosen.reduce((a,p)=>a+p.total,0);
  const lines=chosen.map(p=>`${p.date} ${p.store} ${yen(p.total)} ／ ${smartBatchPayments[smartPurchases.indexOf(p)]||'未設定'}`).join('\n');
  if(!confirm(`${chosen.length}件・合計 ${yen(amount)} を登録する？\n\n${lines}\n\n※買い物ごとの支払い方法とカテゴリを確認してね。`))return;
- let added=0;
+ let added=0;const committed=[];
  for(const p of chosen){
   const sourceKey=purchaseKey(p);if(smartAlreadyRegistered(p))continue;
   const splits=smartBreakdown(p);
-  for(const line of p.lines)receiptLearnCategory(line.name,line.category);
-  data.expenses.push({accountMode:currentMode(),id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'_'+added,date:p.date,store:p.store,amount:p.total,category:splits[0].category,splits,payment:smartBatchPayments[smartPurchases.indexOf(p)]||document.getElementById('tsvBatchPayment').value,paymentDetail:'',note:'スマートレシートTSVからまとめて取り込み（税・値引き按分）',sourceKey});added++;
+  p.cashDetail=(smartBatchPayments[smartPurchases.indexOf(p)]==='楽天ペイ'&&confirm('楽天ペイの支払いは全額楽天キャッシュ？（ポイント併用・その他はキャンセル）'))?'楽天キャッシュ':'';
+ for(const line of p.lines)receiptLearnCategory(line.name,line.category);
+  data.expenses.push({accountMode:currentMode(),id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'_'+added,date:p.date,store:p.store,amount:p.total,category:splits[0].category,splits,payment:smartBatchPayments[smartPurchases.indexOf(p)]||document.getElementById('tsvBatchPayment').value,paymentDetail:p.cashDetail||'',note:'スマートレシートからまとめて取り込み（税・値引き按分）',sourceKey});added++;committed.push(p);
  }
- if(added){persist();for(const p of chosen)invImportLines(p.lines,purchaseKey(p));showTsvPurchase();renderSmartBatch();tsvStatus(`${added}件の買い物を登録できたよ！重複は除外したよ 🩷`)}
+ if(added){persist();for(const p of committed)invImportLines(p.lines,purchaseKey(p));showTsvPurchase();renderSmartBatch();tsvStatus(`${added}件の買い物を登録できたよ！重複は除外したよ 🩷`)}
 }
 
 // --- Ver.10.55.2: 銀行・保育料・立替 ---
