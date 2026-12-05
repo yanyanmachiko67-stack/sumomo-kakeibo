@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>すもも家計簿 Ver.10.57.11（レシート修正対応）</title>
+<title>すもも家計簿 Ver.10.57.12（商品読み取り改善）</title>
 <style>
 :root{--pink:#e88ca8;--pink2:#f7dce5;--ink:#3d3438;--muted:#8b7d83;--bg:#fff8fa;--card:#fff;--line:#eadde2;--green:#79b89a;--blue:#8caed8}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Yu Gothic",sans-serif}
@@ -33,7 +33,7 @@ input[type="month"]::-webkit-datetime-edit,input[type="date"]::-webkit-datetime-
 </head>
 <body>
 <div class="app">
-  <div class="top"><div><div class="brand">🌷 すもも家計簿</div><div class="sub">Ver.10.57.11（レシート修正対応） · 給料日27日基準 · かわいく続ける家計簿</div></div></div>
+  <div class="top"><div><div class="brand">🌷 すもも家計簿</div><div class="sub">Ver.10.57.12（商品読み取り改善） · 給料日27日基準 · かわいく続ける家計簿</div></div></div>
   <div class="card" style="margin:6px 0 12px;padding:12px"><div class="row" style="flex-wrap:wrap"><div><strong>🌷 家計簿モード</strong><div class="muted" style="font-size:12px">テストと本番の支出は別々に集計するよ</div></div><select id="accountMode" style="width:auto;min-width:150px" onchange="changeAccountMode(this.value)"><option value="test">🧪 テスト用</option><option value="live">💰 本番用</option></select></div><small id="modeHelp" class="muted"></small></div>
   <nav>
     <button class="tab active" data-page="home">ホーム</button>
@@ -1128,6 +1128,9 @@ function receiptLearnCategory(name,category){
 function guessedCategory(name){
  const remembered=receiptRememberedCategory(name);
  if(remembered)return remembered;
+ const compact=String(name).normalize('NFKC').replace(/\s+/g,'');
+ if(/氷結|贅沢搾り|ビール|チューハイ|酎ハイ|ハイボール/.test(compact)&&cats().some(c=>c.name==='酒代'))return '酒代';
+ if(/レモン果汁|若鶏|レタス|さつまいも/.test(compact))return '食費';
  if(/おむつ|オムツ|おしりふき|おもちゃ|玩具|ベビーフード|離乳食|哺乳瓶/.test(name))return cats().some(c=>c.name==='子ども費')?'子ども費':'その他';
  if(/ソフトライド|ランニングシューズ|ウォーキングシューズ|スポーツシューズ|運動靴|シューズ|スニーカー|靴|子供服|子ども服|ベビー服|キッズ.*(?:服|靴)|ロンパース|スタイ|肌着|トレーナー|ズボン|パンツ|Tシャツ|Ｔシャツ|ソックス|靴下|帽子|コスメ|化粧|美容液|ファンデ|リップ|ネイル/.test(name)){const clothing=cats().find(c=>/^(?:ファッション・美容費|衣服|衣類|被服|服飾|衣服・靴|ファッション)$/.test(c.name));return clothing?clothing.name:'その他';}
  if(/キャットフード|猫砂|ちゅーる|ペットシーツ/.test(name))return 'ペット費';
@@ -2025,15 +2028,20 @@ function parseSmartVisual(raw){
  const total=totalRow?money(totalRow.match(/[\d,]+(?=\s*円?$)/)[0]):0;
  if(!d||!store||!total)throw Error('店名・日付・合計が確認できないレシートがあります');
  const date=d[1]+'-'+d[2].padStart(2,'0')+'-'+d[3].padStart(2,'0');
- const lines=[];let pending='';
+ const lines=[];let pending=null;
+ const clean=x=>x.replace(/^[\s_*＊※え]+(?=\s|[A-Z])/,'').replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])\s+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])/gu,'').trim();
+ const add=(name,unit,qty,tax)=>{name=clean(name);if(name&&unit>0&&qty>0)lines.push({name,unit,qty,category:guessedCategory(name),tax});};
  for(const row of rows){
   if(/^小\s*計|^合\s*計/.test(row))break;
-  const q=row.match(/^(\d+)\s*[コ個点こ]\s*[×xX*]\s*単?\s*[¥￥]?\s*([\d,]+)\s+[¥￥]?\s*([\d,]+)$/);
-  if(q&&pending){lines.push({name:pending,unit:money(q[2]),qty:Number(q[1]),category:guessedCategory(pending)});pending='';continue;}
-  const code=row.match(/^(?:\d\s*){6}\s*[*＊]?\s*(.+)$/);if(!code&&store.startsWith('プラッセ'))continue;
-  const item=code?code[1]:row;
-  const m=item.match(/^(.+?)\s+[¥￥]?\s*([\d,]+)\s*円?$/);
-  if(m&&!/登録番号|電話|レジ|責No|税|値引|ポイント|日付|時刻|店No|レシート|領収|合計|小計/.test(m[1])){const name=m[1].trim();lines.push({name,unit:money(m[2]),qty:1,category:guessedCategory(name)});pending='';}else if(code)pending=item;
+  const q=row.match(/^(\d+)\s*[コ個点こ]\s*[×xX*]\s*単?\s*[¥￥\\]?\s*([\d,]+)\s+[¥￥\\]?\s*([\d,]+)$/);
+  if(q&&pending){if(money(q[2])*Number(q[1])===money(q[3]))add(pending.name,money(q[2]),Number(q[1]),pending.tax);pending=null;continue;}
+  const code=row.match(/^(?:[0-9OIl]\s*){6}\s*([*＊※]?)\s*(.+)$/i);
+  const pl=store.startsWith('プラッセ');
+  if(!code&&pl&&!/[¥￥\\]\s*[\d,]+\s*$/.test(row))continue;
+  const item=code?code[2]:row;
+  const m=item.match(/^(.+?)(?:\s*[¥￥\\]\s*|\s+)([\d,]+)\s*円?$/);
+  const tax=pl&&code?(code[1]?8:10):null;
+  if(m&&!/登録番号|電話|責\s*No|税|値引|ポイント|日付|時刻|店\s*No|レシート|領収|合計|小計|お釣|楽天ペイ|現金|レジ\s*\d/i.test(m[1])){add(m[1],money(m[2]),1,tax);pending=null;}else if(code)pending={name:item,tax};
  }
  const sub=rows.find(x=>/^小\s*計\s*[¥￥]?\s*[\d,]+\s*円?$/.test(x));
  const sum=lines.reduce((a,l)=>a+l.unit*l.qty,0);
@@ -2059,6 +2067,12 @@ async function loadSmartVisual(){
 }
 function selectedSmartPurchase(){return smartPurchases[Number(document.getElementById('tsvSelect').value)]}
 function smartBreakdown(p){
+ if(p.visual&&p.lines.length&&p.lines.every(l=>[8,10].includes(l.tax))){
+  const groups={8:[],10:[]};for(const l of p.lines)groups[l.tax].push(l);
+  const result={};let total=0;
+  for(const rate of [8,10]){const ls=groups[rate],base=ls.reduce((a,l)=>a+l.unit*l.qty,0),tax=Math.floor(base*rate/100);let assigned=0;ls.forEach((l,i)=>{const v=l.unit*l.qty,part=i===ls.length-1?tax-assigned:Math.floor(v*rate/100);assigned+=part;result[l.category]=(result[l.category]||0)+v+part;total+=v+part;});}
+  if(total===p.total)return Object.entries(result).map(([category,amount])=>({category,amount}));
+ }
  const raw={};for(const l of p.lines){const value=l.unit*l.qty;if(value>0)raw[l.category]=(raw[l.category]||0)+value}
  const base=Object.values(raw).reduce((a,b)=>a+b,0);if(!base)return [];
  const keys=Object.keys(raw);let assigned=0;
@@ -2068,7 +2082,7 @@ function smartBreakdown(p){
 function smartVisualValid(p){return !p.visual || (p.reviewed && Number.isSafeInteger(p.subtotal) && p.subtotal>0 && p.subtotal<=p.total && p.lines.length>0 && p.lines.every(l=>l.name.trim()&&Number.isSafeInteger(l.unit)&&l.unit>0&&Number.isSafeInteger(l.qty)&&l.qty>0) && p.lines.reduce((a,l)=>a+l.unit*l.qty,0)===p.subtotal);}
 function smartEditVisual(i,k,v){const p=selectedSmartPurchase();if(!p||!p.visual)return;p.reviewed=false;if(k==='subtotal')p.subtotal=v===''?null:Number(v);else if(k==='add')p.lines.push({name:'',unit:0,qty:1,category:cats()[0]?.name||''});else if(k==='remove')p.lines.splice(i,1);else if(k==='name'){p.lines[i].name=v;p.lines[i].category=guessedCategory(v);}else p.lines[i][k]=Number(v);showTsvPurchase();renderSmartBatch();}
 function smartConfirmVisual(){const p=selectedSmartPurchase();if(!p)return;p.reviewed=true;if(!smartVisualValid(p)){p.reviewed=false;alert('商品名・数量・単価・小計を確認してね');}showTsvPurchase();renderSmartBatch();}
-function smartVisualEditor(p){const sum=p.lines.reduce((a,l)=>a+l.unit*l.qty,0);return `<div style="padding:10px;background:#fff5f7;border-radius:10px"><strong>レシートと照合してね</strong><label>レシートの小計（税抜）</label><input type="number" min="1" value="${p.subtotal??''}" onchange="smartEditVisual(0,'subtotal',this.value)"><p>商品合計 ${yen(sum)} ／ 小計との差 ${p.subtotal===null?'未確認':yen(p.subtotal-sum)}</p><p>${smartVisualValid(p)?'確認済み':'未確認：修正後に確認ボタンを押してね'}</p></div>`+p.lines.map((l,i)=>`<div style="padding:10px;border-bottom:1px solid #eedde2"><label>商品名</label><input value="${esc(l.name)}" onchange="smartEditVisual(${i},'name',this.value)"><label>単価（税抜）</label><input type="number" min="1" value="${l.unit}" onchange="smartEditVisual(${i},'unit',this.value)"><label>数量</label><input type="number" min="1" value="${l.qty}" onchange="smartEditVisual(${i},'qty',this.value)"><label>カテゴリ</label><select onchange="selectedSmartPurchase().lines[${i}].category=this.value;showTsvPurchase();renderSmartBatch()">${cats().map(c=>`<option value="${esc(c.name)}" ${l.category===c.name?'selected':''}>${esc(c.name)}</option>`).join('')}</select><button class="btn secondary" onclick="smartEditVisual(${i},'remove','')">商品を削除</button></div>`).join('')+`<button class="btn secondary" onclick="smartEditVisual(0,'add','')">＋ 商品を追加</button> <button class="btn" onclick="smartConfirmVisual()">商品と小計を確認した</button>`;}
+function smartVisualEditor(p){const sum=p.lines.reduce((a,l)=>a+l.unit*l.qty,0);return `<div style="padding:10px;background:#fff5f7;border-radius:10px"><strong>レシートと照合してね</strong><label>レシートの小計（税抜）</label><input type="number" min="1" value="${p.subtotal??''}" onchange="smartEditVisual(0,'subtotal',this.value)"><p>商品合計 ${yen(sum)} ／ 小計との差 ${p.subtotal===null?'未確認':yen(p.subtotal-sum)}</p><p>${smartVisualValid(p)?'確認済み':'未確認：修正後に確認ボタンを押してね'}</p></div>`+p.lines.map((l,i)=>`<div style="padding:10px;border-bottom:1px solid #eedde2"><label>商品名</label><input value="${esc(l.name)}" onchange="smartEditVisual(${i},'name',this.value)"><label>単価（税抜）</label><input type="number" min="1" value="${l.unit}" onchange="smartEditVisual(${i},'unit',this.value)"><label>数量</label><input type="number" min="1" value="${l.qty}" onchange="smartEditVisual(${i},'qty',this.value)"><label>税率（不明なら按分）</label><select onchange="smartEditVisual(${i},'tax',this.value)"><option value="0" ${!l.tax?'selected':''}>不明</option><option value="8" ${l.tax===8?'selected':''}>8%</option><option value="10" ${l.tax===10?'selected':''}>10%</option></select><label>カテゴリ</label><select onchange="selectedSmartPurchase().lines[${i}].category=this.value;showTsvPurchase();renderSmartBatch()">${cats().map(c=>`<option value="${esc(c.name)}" ${l.category===c.name?'selected':''}>${esc(c.name)}</option>`).join('')}</select><button class="btn secondary" onclick="smartEditVisual(${i},'remove','')">商品を削除</button></div>`).join('')+`<button class="btn secondary" onclick="smartEditVisual(0,'add','')">＋ 商品を追加</button> <button class="btn" onclick="smartConfirmVisual()">商品と小計を確認した</button>`;}
 
 function showTsvPurchase(){
  const p=selectedSmartPurchase();if(!p)return;
