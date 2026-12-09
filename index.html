@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>すもも家計簿 Ver.10.57.16（ニシムタ読取改善）</title>
+<title>すもも家計簿 Ver.10.57.17（現金残高管理）</title>
 <style>
 :root{--pink:#e88ca8;--pink2:#f7dce5;--ink:#3d3438;--muted:#8b7d83;--bg:#fff8fa;--card:#fff;--line:#eadde2;--green:#79b89a;--blue:#8caed8}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP","Yu Gothic",sans-serif}
@@ -33,7 +33,7 @@ input[type="month"]::-webkit-datetime-edit,input[type="date"]::-webkit-datetime-
 </head>
 <body>
 <div class="app">
-  <div class="top"><div><div class="brand">🌷 すもも家計簿</div><div class="sub">Ver.10.57.16（ニシムタ読取改善） · 給料日27日基準 · かわいく続ける家計簿</div></div></div>
+  <div class="top"><div><div class="brand">🌷 すもも家計簿</div><div class="sub">Ver.10.57.17（現金残高管理） · 給料日27日基準 · かわいく続ける家計簿</div></div></div>
   <div class="card" style="margin:6px 0 12px;padding:12px"><div class="row" style="flex-wrap:wrap"><div><strong>🌷 家計簿モード</strong><div class="muted" style="font-size:12px">テストと本番の支出は別々に集計するよ</div></div><select id="accountMode" style="width:auto;min-width:150px" onchange="changeAccountMode(this.value)"><option value="test">🧪 テスト用</option><option value="live">💰 本番用</option></select></div><small id="modeHelp" class="muted"></small></div>
   <nav>
     <button class="tab active" data-page="home">ホーム</button>
@@ -236,13 +236,13 @@ input[type="month"]::-webkit-datetime-edit,input[type="date"]::-webkit-datetime-
   <section id="finance" class="page">
     <div class="card"><h2>🏦 口座間移動・残高</h2><p class="muted" style="font-size:12px">銀行の実残高を最初に入力してね。振込は収入・支出に含めないよ。テスト用と本番用は別管理。</p>
       <div id="bankBalances" class="list"></div>
-      <h3 style="margin-top:18px">銀行間の振込</h3><div class="formgrid">
+      <h3 style="margin-top:18px">口座間移動・現金引き出し／預け入れ</h3><div class="formgrid">
         <div><label>振込日</label><input type="date" id="transferDate"></div>
         <div><label>振込元</label><select id="transferFrom"></select></div>
         <div><label>振込先</label><select id="transferTo"></select></div>
         <div><label>振込額（円）</label><input type="number" id="transferAmount" min="1" step="1" placeholder="例：20000"></div>
         <div><label>振込手数料（円・任意）</label><input type="number" id="transferFee" min="0" step="1" value="0"></div>
-      </div><div class="actions"><button class="btn" onclick="registerTransfer()">振込を登録する</button></div>
+      </div><div class="actions"><button class="btn" onclick="registerTransfer()">資金移動を登録する</button></div>
       <p class="muted" style="font-size:12px">手数料は振込元口座から減り、支出の「固定費」に計上するよ。口座残高は登録した取引だけを反映した試算で、銀行との自動連携ではないよ。</p><div id="transferHistory" class="list"></div>
     </div>
     <div class="card"><h2>💳 クレジットカード引き落とし</h2><p class="muted">銀行残高だけから差し引くよ。購入時の支出とは別管理。実際に引き落とされた金額を登録してね。</p>
@@ -2201,11 +2201,12 @@ function registerSmartBatch(){
 
 // --- Ver.10.55.2: 銀行・保育料・立替 ---
 const bankNames=['三井住友銀行','SBIドコモ銀行','鹿児島銀行','楽天銀行'];
+const assetNames=[...bankNames,"現金"];
 function finance(){return data.financeModes[currentMode()]}
 function uid(){return (typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+'_'+Math.random().toString(36).slice(2)}
 function validYen(x,allowZero=false){return x!==''&&Number.isSafeInteger(Number(x))&&Number(x)>=(allowZero?0:1)}
 function bankOptions(selected){return bankNames.map(n=>`<option value="${n}" ${n===selected?'selected':''}>${n}</option>`).join('')}
-function balanceOf(name){const f=finance();let n=Number(f.balances[name]||0);for(const t of f.transfers){if(t.from===name)n-=t.amount+t.fee;if(t.to===name)n+=t.amount;}for(const c of f.childcare)if(c.bank===name)n-=c.amount;for(const r of f.refunds)if(r.bank===name)n+=r.amount;for(const r of f.incomes)if(r.bank===name)n+=Number(r.amount);for(const r of f.cardSettlements)if(r.bank===name)n-=Number(r.amount);return n}
+function balanceOf(name){const f=finance();let n=Number(f.balances[name]||0);for(const t of f.transfers){if(t.from===name)n-=t.amount+t.fee;if(t.to===name)n+=t.amount;}for(const c of f.childcare)if(c.bank===name)n-=c.amount;for(const r of f.refunds)if(r.bank===name)n+=r.amount;for(const r of f.incomes)if(r.bank===name)n+=Number(r.amount);for(const r of f.cardSettlements)if(r.bank===name)n-=Number(r.amount);if(name==='現金')n-=modeExpenses().filter(e=>e.payment==='現金'&&!String(e.sourceKey||'').startsWith('transferfee:')).reduce((a,e)=>a+Number(e.amount||0),0);return n}
 
 function incomeTotal(){return finance().incomes.filter(r=>inPeriod(r.date)).reduce((a,r)=>a+Number(r.amount),0)}
 function resetIncomeEntry(){incomeEditId=null;document.getElementById('incAmount').value='';document.getElementById('incSave').textContent='収入を登録する';}
@@ -2213,13 +2214,13 @@ function renderIncome(){const d=document.getElementById('incDate'),n=new Date();
 function saveIncomeEntry(){const date=document.getElementById('incDate').value,type=document.getElementById('incType').value,raw=document.getElementById('incAmount').value,bank=document.getElementById('incBank').value;const f=finance();if(!date||!validYen(raw)||!bankNames.includes(bank)){alert('日付・金額・口座を確認してね');return}if(f.balances[bank]===undefined){alert('先に入金前の初期口座残高を設定してね');return}const amount=Number(raw);if(f.incomes.some(r=>r.id!==incomeEditId&&r.date===date&&r.amount===amount&&r.bank===bank&&r.type===type)&&!confirm('同じ収入が登録済みだよ。追加する？'))return;const entry={id:incomeEditId||uid(),date,type,amount,bank};if(incomeEditId){const i=f.incomes.findIndex(r=>r.id===incomeEditId);if(i<0)return;f.incomes[i]=entry}else f.incomes.push(entry);resetIncomeEntry();persist();}
 function editIncomeEntry(id){const r=finance().incomes.find(r=>r.id===id);if(!r)return;incomeEditId=id;for(const [k,v] of [['incDate',r.date],['incType',r.type],['incAmount',r.amount],['incBank',r.bank]])document.getElementById(k).value=v;document.getElementById('incSave').textContent='変更を保存する';document.getElementById('incDate').scrollIntoView({block:'center'});}
 function deleteIncomeEntry(id){if(!confirm('収入を削除して口座残高と家計に反映する？'))return;finance().incomes=finance().incomes.filter(r=>r.id!==id);resetIncomeEntry();persist();}
-function setBankOpening(name){const old=finance().balances[name];const val=prompt(`${name} の初期残高（円）を入力してね。今まで登録した振込・保育料・返金を反映する前の金額だよ。`,old===undefined?'0':String(old));if(val===null)return;if(!Number.isSafeInteger(Number(val))||Number(val)<0){alert('0以上の整数を入力してね');return}finance().balances[name]=Number(val);persist()}
+function setBankOpening(name){const old=finance().balances[name];const val=prompt(`${name} の初期残高（円）を入力してね。${name==='現金'?'運用開始前（登録済みの現金払い・資金移動を反映する前）の財布残高だよ。':'今まで登録した振込・保育料・返金を反映する前の金額だよ。'}`,old===undefined?'0':String(old));if(val===null)return;if(!Number.isSafeInteger(Number(val))||Number(val)<0){alert('0以上の整数を入力してね');return}finance().balances[name]=Number(val);persist()}
 function initFinanceInputs(){
  const now=new Date(),today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
  for(const id of ['transferDate','childPaidDate','advanceDate','refundDate']){const el=document.getElementById(id);if(el&&!el.value)el.value=today}
  const m=document.getElementById('childMonth');if(m&&!m.value)m.value=today.slice(0,7);
  for(const [id,defaultName] of [['transferFrom','三井住友銀行'],['transferTo','楽天銀行'],['childBank','楽天銀行'],['refundBank','SBIドコモ銀行']]){
- const el=document.getElementById(id);const selected=el.value||defaultName;el.innerHTML=bankOptions(selected);el.value=selected;
+ const el=document.getElementById(id);const selected=el.value||defaultName;el.innerHTML=(id==='transferFrom'||id==='transferTo')?assetNames.map(n=>`<option value="${n}">${n}</option>`).join(''):bankOptions(selected);el.value=selected;
  }
 }
 let csEdit=null,csMode=null;
@@ -2230,7 +2231,8 @@ function editCardSettlement(id){const r=finance().cardSettlements.find(x=>x.id==
 function deleteCardSettlement(id){if(!confirm('引き落とし記録を削除して残高を戻す？'))return;finance().cardSettlements=finance().cardSettlements.filter(r=>r.id!==id);resetCardSettlement();persist();}
 function renderFinance(){
  renderCardSettlements();renderCash();initFinanceInputs();const f=finance();
- document.getElementById('bankBalances').innerHTML=bankNames.map(n=>`<div class="item"><div><strong>${n}</strong><br><small>初期残高 ${f.balances[n]===undefined?'未設定':yen(f.balances[n])}</small></div><div style="text-align:right"><strong>${f.balances[n]===undefined?'未設定':yen(balanceOf(n))}</strong><br><button class="btn secondary" style="padding:6px;margin-top:5px" onclick="setBankOpening('${n}')">初期残高を設定</button></div></div>`).join('');
+ document.getElementById('bankBalances').innerHTML=assetNames.map(n=>`<div class="item"><div><strong>${n}</strong><br><small>初期残高 ${f.balances[n]===undefined?'未設定':yen(f.balances[n])}</small></div><div style="text-align:right"><strong>${f.balances[n]===undefined?'未設定':yen(balanceOf(n))}</strong><br><button class="btn secondary" style="padding:6px;margin-top:5px" onclick="setBankOpening('${n}')">初期残高を設定</button></div></div>`).join('');
+ document.getElementById('bankBalances').insertAdjacentHTML('beforeend',`<p><strong>設定済み口座・現金の残高合計：${yen(assetNames.filter(n=>f.balances[n]!==undefined).reduce((a,n)=>a+balanceOf(n),0))}</strong><br><small>楽天キャッシュは別表示。未設定の残高は含まないよ。</small></p>`);
  document.getElementById('transferHistory').innerHTML='<h3>最近の振込</h3>'+([...f.transfers].reverse().slice(0,10).map(t=>`<div class="item"><div><strong>${yen(t.amount)}</strong><br><small>${t.date} ${t.from} → ${t.to}${t.fee?' ／ 手数料'+yen(t.fee):''}</small></div><button class="btn danger" onclick="deleteFinance('transfers','${t.id}')">削除</button></div>`).join('')||'<p class="muted">まだ振込記録はないよ</p>');
  const month=document.getElementById('childMonth').value,person=document.getElementById('childPerson').value;
  const child=f.childcare.find(x=>x.month===month&&x.person===person);
@@ -2246,7 +2248,8 @@ function renderFinance(){
  updateRefundSum();
 }
 function registerTransfer(){const f=finance(),from=document.getElementById('transferFrom').value,to=document.getElementById('transferTo').value,amountS=document.getElementById('transferAmount').value,feeS=document.getElementById('transferFee').value,date=document.getElementById('transferDate').value;
- if(!date||from===to||!validYen(amountS)||!validYen(feeS||'0',true)){alert('振込日・振込元・振込先・金額を確認してね');return}
+ if(!date||!assetNames.includes(from)||!assetNames.includes(to)||from===to||!validYen(amountS)||!validYen(feeS||'0',true)){alert('振込日・振込元・振込先・金額を確認してね');return}
+ if([from,to].includes('現金')&&f.balances['現金']===undefined){alert('先に現金の初期残高を設定してね');return;}
  const amount=Number(amountS),fee=Number(feeS||0);if(!confirm(`${date} ${from} → ${to} ${yen(amount)}${fee?'（手数料 '+yen(fee)+'）':''} を登録する？`))return;
  const id=uid();f.transfers.push({id,date,from,to,amount,fee});if(fee)data.expenses.push({id:uid(),accountMode:currentMode(),date,store:'振込手数料',amount:fee,category:'固定費',subcategory:'その他',payment:from,note:'口座間振込の手数料',sourceKey:'transferfee:'+id});document.getElementById('transferAmount').value='';document.getElementById('transferFee').value='0';persist();}
 function updateChildTotal(){const fee=Number(document.getElementById('childFee').value)||0,lunch=Number(document.getElementById('childLunch').value)||0;document.getElementById('childTotal').textContent='合計 '+yen(fee+lunch)}
